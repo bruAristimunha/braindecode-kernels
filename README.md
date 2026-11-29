@@ -71,11 +71,11 @@ report = patch_gates(gates)          # report["rebound"]: what took effect
 verify_patched("mylib.models.some_model", "prepare_input")
 ```
 
-When the package's FFT probe passes on a tensor's device, input gates
-keep the tensor on-device (at least float32) and predicate gates
-answer False; otherwise the library's original functions run
-unchanged, so no fallback path is ever disabled globally. A raising
-probe also falls back. Because models often bind gate functions by
+Input gates keep the default float32 preparation on-device and delegate
+other requested dtypes to the original function. Braindecode uses this
+route for the float64 recursion in its filter bank. Predicate gates
+return False when the FFT probe succeeds and otherwise call the
+original predicate. Because models often bind gate functions by
 name at import, patching rebinds every already-imported module
 attribute still pointing at the original; modules imported later get
 the patched function from the defining module. Re-calling with a
