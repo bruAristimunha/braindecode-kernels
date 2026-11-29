@@ -5,7 +5,6 @@ from .backend import (
     set_fft_preference,
     use_native_fft,
 )
-from .periodic import periodic_zero_phase_filter
 from .spectral import analytic_signal, plv, rfft_abs, spectrogram, stft_log_power
 from .augment import frequency_shift, ft_surrogate
 from .ops import aggregate_trial_predictions, loader_kwargs, renorm
@@ -44,3 +43,17 @@ __all__ = [
     "unpatch_gates",
     "verify_patched",
 ]
+
+
+def __getattr__(name):
+    # Import the compiler decorator only when the periodic filter is used.
+    if name == "periodic_zero_phase_filter":
+        from .periodic import periodic_zero_phase_filter
+
+        globals()[name] = periodic_zero_phase_filter
+        return periodic_zero_phase_filter
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

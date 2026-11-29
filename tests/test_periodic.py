@@ -1,5 +1,8 @@
 """The periodic transfer function used by SensingDynamics on EMG windows."""
 
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 import torch
@@ -203,3 +206,16 @@ def test_sensingdynamics_checkpoint_and_public_input_match_full_model_gradients(
         torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-7)
         for got, ref in zip(actual_grads, expected_grads):
             torch.testing.assert_close(got, ref, rtol=3e-5, atol=5e-6)
+
+
+def test_package_import_leaves_dynamo_unloaded_until_periodic_filter_use():
+    code = """import sys
+import torch
+before = "torch._dynamo" in sys.modules
+import braindecode_kernels
+assert ("torch._dynamo" in sys.modules) == before
+assert "periodic_zero_phase_filter" in dir(braindecode_kernels)
+from braindecode_kernels import periodic_zero_phase_filter
+assert periodic_zero_phase_filter is braindecode_kernels.periodic_zero_phase_filter
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)

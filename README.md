@@ -73,7 +73,7 @@ def predict(x):
 predict = torch.compile(predict, backend="hpu_backend", dynamic=False)
 ```
 
-Pass the new CPU coefficient pair after loading another checkpoint. The filter derives weights for the input length and retains up to four fixed responses across coefficient values, lengths, devices and working dtypes. Trainable coefficients build a differentiable response for each call. The real-valued fallback factors the Fourier transforms of a zero-padded linear convolution into smaller real matrix products and folds the result to the original window. Its cached weights grow linearly with the window length.
+Use the default `fullgraph=False` when compiling this call. The CPU cache lookup runs between graphs. Pass the new CPU coefficient pair after loading another checkpoint. The filter derives weights for the input length and retains up to four fixed responses across coefficient values, lengths, devices and working dtypes. Trainable coefficients build a differentiable response for each call. The real-valued fallback factors the Fourier transforms of a zero-padded linear convolution into smaller real matrix products and folds the result to the original window. Its cached weights grow linearly with the window length.
 
 ## Library integration (agnostic gate patching)
 
