@@ -172,3 +172,34 @@ def test_dynamo_runs_with_current_coefficients_and_new_lengths(monkeypatch, coef
             torch.testing.assert_close(grad, expected, rtol=1e-5, atol=1e-6)
     finally:
         torch.compiler.reset()
+
+
+def test_sensingdynamics_checkpoint_and_public_input_match_full_model_gradients():
+    module = pytest.importorskip("braindecode.models.sensingdynamics")
+    torch.manual_seed(287)
+    model = module.SensingDynamics(
+        n_chans=16,
+        n_outputs=3,
+        n_times=481,
+        sfreq=2000.0,
+        temporal_channels=16,
+        mid_channels=8,
+        spatial_channels=8,
+        mlp_hidden=24,
+    ).eval()
+    checkpoint = {name: value.clone() for name, value in model.state_dict().items()}
+    x = torch.randn(2, 16, 481, requires_grad=True)
+    projection = torch.randn(2, 481, 3)
+    leaves = (x, *model.parameters())
+    for gain in (1.0, 0.85):
+        updated = {**checkpoint, "lowpass.b_coeffs": checkpoint["lowpass.b_coeffs"] * gain}
+        model.load_state_dict(updated, strict=True)
+        state = model.state_dict()
+        b, a = state["lowpass.b_coeffs"], state["lowpass.a_coeffs"]
+        expected = model(x)
+        actual = model(x, x_lowpass=periodic_zero_phase_filter(x, b, a))
+        expected_grads = torch.autograd.grad(expected, leaves, projection)
+        actual_grads = torch.autograd.grad(actual, leaves, projection)
+        torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-7)
+        for got, ref in zip(actual_grads, expected_grads):
+            torch.testing.assert_close(got, ref, rtol=3e-5, atol=5e-6)
