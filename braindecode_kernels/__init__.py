@@ -24,6 +24,7 @@ __all__ = [
     "get_backend_name",
     "use_native_fft",
     "set_fft_preference",
+    "periodic_zero_phase_filter",
     "rfft_abs",
     "stft_log_power",
     "analytic_signal",
@@ -42,3 +43,17 @@ __all__ = [
     "unpatch_gates",
     "verify_patched",
 ]
+
+
+def __getattr__(name):
+    # Import the compiler decorator only when the periodic filter is used.
+    if name == "periodic_zero_phase_filter":
+        from .periodic import periodic_zero_phase_filter
+
+        globals()[name] = periodic_zero_phase_filter
+        return periodic_zero_phase_filter
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

@@ -53,6 +53,30 @@ w = renorm(weight, maxnorm=1.0, dim=0)
 dl_kwargs = loader_kwargs()
 ```
 
+### SensingDynamics periodic lowpass
+
+`periodic_zero_phase_filter(x, b, a)` computes the lowpass input accepted by SensingDynamics. It evaluates the numerator `b` and denominator `a` on the CPU in float64, then filters the signal on its device. Each window has periodic boundaries. Preserve the CPU coefficients from the original checkpoint before moving the model to the accelerator.
+
+```python
+import torch
+from braindecode_kernels import periodic_zero_phase_filter
+
+# model is a SensingDynamics instance loaded from its CPU checkpoint.
+state = model.state_dict()
+b = state["lowpass.b_coeffs"]
+a = state["lowpass.a_coeffs"]
+model = model.to("hpu")
+
+def predict(x):
+    return model(x, x_lowpass=periodic_zero_phase_filter(x, b, a))
+
+predict = torch.compile(predict, backend="hpu_backend", dynamic=False)
+```
+
+Use the default `fullgraph=False` when compiling this call. The CPU cache lookup runs between graphs. Pass the new CPU coefficient pair after loading another checkpoint. The filter derives weights for the input length and retains up to four fixed responses across coefficient values, lengths, devices and working dtypes. Trainable coefficients build a differentiable response for each call. The real-valued fallback factors the Fourier transforms of a zero-padded linear convolution into smaller real matrix products and folds the result to the original window. Its cached weights grow linearly with the window length.
+
+On Gaudi2 with PyTorch 2.6 and SynapseAI 1.21.4, compiled FP32 training matched the CPU input gradient and all 23 parameter gradients at batch 32 with 480 samples, and at batch two with 10,167 samples. At batch 32 with 10,167 samples, 22 of 23 parameter gradients passed the 0.001 normalized-error criterion. The third convolution’s bias reached 0.00155. A matched control with an externally filtered CPU input gave the same bias discrepancy, about 2.36e-10 in absolute value. The input-gradient relative L2 error was 3.21e-6. At that batch and length one prepared Adam step took 367 ms versus 241 ms for stock, whose input-gradient error was 0.904. Mixed-precision training showed larger model-level differences. At 480 samples BF16 autocast produced 2.2% relative input-gradient error even when the network received the CPU-filtered input. At 479 samples unscaled FP16 training produced zero input gradients on the same fixture.
+
 ## Library integration (agnostic gate patching)
 
 Backend plugins should not embed library-specific code, so the
