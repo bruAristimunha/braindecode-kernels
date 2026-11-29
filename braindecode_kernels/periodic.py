@@ -110,6 +110,20 @@ def _blocked_filter(x, n, weights):
     return linear[..., :n] + F.pad(linear[..., n : 2 * n - 1], (0, 1))
 
 
+def _apply_filter(x, b, a):
+    if x.ndim == 0 or not x.is_floating_point():
+        raise ValueError("x must be real floating point with a time axis")
+    n = x.shape[-1]
+    dtype = torch.promote_types(x.dtype, torch.float32)
+    weights = _prepare(b, a, n, x.device, dtype)
+    work = x.to(dtype=dtype)
+    if len(weights) == 1:
+        result = torch.fft.irfft(torch.fft.rfft(work, dim=-1) * weights[0], n=n, dim=-1)
+    else:
+        result = _blocked_filter(work, n, weights)
+    return result.to(dtype=x.dtype)
+
+
 def periodic_zero_phase_filter(x: torch.Tensor, b: torch.Tensor, a: torch.Tensor) -> torch.Tensor:
     """Apply the periodic squared-magnitude IIR response along the last axis.
 
@@ -121,15 +135,7 @@ def periodic_zero_phase_filter(x: torch.Tensor, b: torch.Tensor, a: torch.Tensor
     Equivalent to multiplying the real Fourier transform of each input window
     by `|B(exp(-iω)) / A(exp(-iω))|²`. The window wraps periodically.
     """
-    if x.ndim == 0 or not x.is_floating_point():
-        raise ValueError("x must be real floating point with a time axis")
-    n = x.shape[-1]
-    dtype = torch.promote_types(x.dtype, torch.float32)
-    weights = _prepare(b, a, n, x.device, dtype)
+    # The scope surrounds the call that prepares the CPU weights. This keeps
+    # AOTAutograd in working precision across the preparation graph break.
     with torch.autocast(device_type=x.device.type, enabled=False):
-        work = x.to(dtype=dtype)
-        if len(weights) == 1:
-            result = torch.fft.irfft(torch.fft.rfft(work, dim=-1) * weights[0], n=n, dim=-1)
-        else:
-            result = _blocked_filter(work, n, weights)
-    return result.to(dtype=x.dtype)
+        return _apply_filter(x, b, a)

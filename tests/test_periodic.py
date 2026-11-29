@@ -1,5 +1,6 @@
 """The periodic transfer function used by SensingDynamics on EMG windows."""
 
+import operator
 import subprocess
 import sys
 
@@ -173,6 +174,34 @@ def test_dynamo_runs_with_current_coefficients_and_new_lengths(monkeypatch, coef
             (grad,) = torch.autograd.grad(got, x, q)
             (expected,) = torch.autograd.grad(ref, x, q)
             torch.testing.assert_close(grad, expected, rtol=1e-5, atol=1e-6)
+    finally:
+        torch.compiler.reset()
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_autocast_keeps_compiled_filter_backward_in_working_precision(monkeypatch, coefficients, dtype):
+    monkeypatch.setattr(backend, "use_native_fft", lambda device: False)
+    b, a = coefficients
+    gen = torch.Generator().manual_seed(14)
+    x = torch.randn(2, 3, 479, generator=gen).to(dtype).requires_grad_()
+    q = torch.randn(x.shape, generator=gen).to(dtype)
+    ref = periodic_zero_phase_filter(x, b, a)
+    (expected,) = torch.autograd.grad(ref, x, q)
+    traced_matmuls = []
+    aot_backend = torch._dynamo.lookup_backend("aot_eager")
+
+    def compile_graph(graph, inputs):
+        traced_matmuls.extend(node for node in graph.graph.nodes if node.target is operator.matmul)
+        return aot_backend(graph, inputs)
+
+    torch.compiler.reset()
+    try:
+        run = torch.compile(lambda value: periodic_zero_phase_filter(value, b, a), backend=compile_graph)
+        with torch.autocast("cpu", dtype=dtype):
+            got = run(x)
+        (grad,) = torch.autograd.grad(got, x, q)
+        assert traced_matmuls and got.dtype == grad.dtype == dtype
+        assert (grad.float() - expected.float()).norm() <= 5e-5 * expected.float().norm()
     finally:
         torch.compiler.reset()
 

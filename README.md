@@ -75,6 +75,8 @@ predict = torch.compile(predict, backend="hpu_backend", dynamic=False)
 
 Use the default `fullgraph=False` when compiling this call. The CPU cache lookup runs between graphs. Pass the new CPU coefficient pair after loading another checkpoint. The filter derives weights for the input length and retains up to four fixed responses across coefficient values, lengths, devices and working dtypes. Trainable coefficients build a differentiable response for each call. The real-valued fallback factors the Fourier transforms of a zero-padded linear convolution into smaller real matrix products and folds the result to the original window. Its cached weights grow linearly with the window length.
 
+On Gaudi2 with PyTorch 2.6 and SynapseAI 1.21.4, full-model FP32 training matched the reference input gradient and all 23 parameter gradients at 480 and 10,167 samples. Mixed-precision training showed larger model-level differences. At 480 samples BF16 autocast produced 2.2% relative input-gradient error even when the network received the CPU-filtered input. At 479 samples unscaled FP16 training produced zero input gradients on the same fixture.
+
 ## Library integration (agnostic gate patching)
 
 Backend plugins should not embed library-specific code, so the
