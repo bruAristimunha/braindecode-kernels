@@ -25,6 +25,7 @@ __all__ = [
     "use_native_fft",
     "set_fft_preference",
     "periodic_zero_phase_filter",
+    "compile_vemg2pose",
     "rfft_abs",
     "stft_log_power",
     "analytic_signal",
@@ -46,7 +47,12 @@ __all__ = [
 
 
 def __getattr__(name):
-    # Import the compiler decorator only when the periodic filter is used.
+    # Load compiler-specific modules when their operation is requested.
+    if name == "compile_vemg2pose":
+        from .vemg2pose import compile_vemg2pose
+
+        globals()[name] = compile_vemg2pose
+        return compile_vemg2pose
     if name == "periodic_zero_phase_filter":
         from .periodic import periodic_zero_phase_filter
 
