@@ -6,7 +6,7 @@ it to the CPU), and a *predicate* gate that decides per tensor whether
 a real-valued fallback must be used. When a native complex FFT actually
 works on the tensor's device, both gates can be relaxed safely:
 
-- input gate: keep the tensor on-device, in at least float32;
+- input gate: prepare the default input on-device, in at least float32;
 - predicate gate: answer False (native FFT path), scoped per device.
 
 A gate is declared as data (:class:`GateSpec`), so supporting a new
@@ -90,16 +90,12 @@ def _probe_ok(probe, device) -> bool:
 
 
 def _wrap_input(original, probe):
-    """Input gates always keep the tensor on its device.
-
-    The spectral math that follows — native FFT or the real-valued
-    fallback — runs on-device either way, so the FFT decision must
-    not re-enable the library's CPU copy. Only predicate gates
-    consult the probe.
-    """
+    """Keep the default spectral input on-device and honor the library's other dtype routes."""
 
     @functools.wraps(original)
-    def wrapped(x):
+    def wrapped(x, dtype=torch.float32):
+        if dtype != torch.float32:
+            return original(x, dtype=dtype)
         return x.to(torch.promote_types(x.dtype, torch.float32))
 
     return wrapped

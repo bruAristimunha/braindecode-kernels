@@ -30,8 +30,10 @@ def _make_stub(monkeypatch, prefix="braindecode"):
     models = types.ModuleType(f"{prefix}.models")
     fake_model = types.ModuleType(f"{prefix}.models.fake")
 
-    def orig_spectral_input(x):
-        return x.to(torch.promote_types(x.dtype, torch.float32)) + 1000.0
+    def orig_spectral_input(x, dtype=torch.float32):
+        if x.device.type in ("hpu", "mps") and dtype == torch.float64:
+            x = x.cpu()
+        return x.to(torch.promote_types(x.dtype, dtype)) + 1000.0
 
     def orig_needs_real_dft(x):
         return True  # as on HPU
@@ -88,6 +90,22 @@ def test_patch_defers_to_original_when_fft_missing(monkeypatch):
     out = functions.spectral_input(x)
     assert (out - x).abs().max() < 1e-6
     assert real_dft.needs_real_dft(x) is True  # real-DFT preserved
+
+
+@pytest.mark.parametrize("device", ["cpu", "mps"])
+def test_input_gate_preserves_requested_precision(monkeypatch, device):
+    if device == "mps" and not torch.backends.mps.is_available():
+        pytest.skip("MPS unavailable")
+    _, _, model, original, _ = _make_stub(monkeypatch)
+    integrate.patch_braindecode()
+    x = torch.tensor([0.25], device=device, requires_grad=True)
+    expected = original(x, dtype=torch.float64)
+    for actual in (model.spectral_input(x, torch.float64),
+                   model.spectral_input(x, dtype=torch.float64)):
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(torch.autograd.grad(actual.sum(), x)[0],
+                                   torch.ones_like(x))
+    assert model.spectral_input(x, dtype=torch.float32) is x
 
 
 def test_raising_probe_falls_back_to_original(monkeypatch):
