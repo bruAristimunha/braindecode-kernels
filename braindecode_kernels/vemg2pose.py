@@ -37,31 +37,14 @@ def _pose_block(
 
 @functools.lru_cache(maxsize=32)
 def _feedback(phase, slope, scale, recording):
-    # Each frame has its own Dynamo budget for changing batch and tail lengths.
-    if phase in ("hybrid_position", "position"):
-        if recording:
-
-            def position(*inputs):
-                return _pose_block(phase, slope, scale, *inputs)
-
-            return position
-
-        def frozen_position(*inputs):
-            return _pose_block(phase, slope, scale, *inputs)
-
-        return frozen_position
-
-    if recording:
-
-        def velocity(*inputs):
-            return _pose_block(phase, slope, scale, *inputs)
-
-        return velocity
-
-    def frozen_velocity(*inputs):
+    def block(*inputs):
         return _pose_block(phase, slope, scale, *inputs)
 
-    return frozen_velocity
+    # Dynamo keeps its recompilation budget on the code object. A process may
+    # interleave multiple checkpoints, tail lengths, batches and gradient modes.
+    context = "training" if recording else "frozen"
+    block.__code__ = block.__code__.replace(co_name=f"vemg2pose_{phase}_{context}")
+    return block
 
 
 @torch._dynamo.disable(recursive=False)

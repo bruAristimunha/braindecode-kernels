@@ -187,8 +187,7 @@ def test_strict_export_uses_the_original_module():
     torch.testing.assert_close(adapted.module()(*inputs), native.module()(*inputs))
 
 
-@pytest.mark.parametrize("mode", ["hybrid", "position", "velocity"])
-def test_varying_rollouts_keep_compiled_blocks_across_gradient_contexts(mode):
+def test_multiple_models_keep_compiled_blocks_across_batches_and_gradient_contexts():
     from braindecode_kernels.vemg2pose import _install
 
     class CountBlocks:
@@ -201,25 +200,27 @@ def test_varying_rollouts_keep_compiled_blocks_across_gradient_contexts(mode):
 
             return execute
 
-    # Other tests use a different backend. Give this instrumented process a fresh Dynamo cache.
+    # Each mode shares the process and backend just as two loaded checkpoints would.
     torch.compiler.reset()
-    net = model(mode)
     counter = CountBlocks()
-    _install(net, "cpu", counter)
-    # A hybrid window with two position steps has velocity tails of all four lengths.
+    nets = [
+        _install(model(mode), "cpu", counter)
+        for mode in ("hybrid", "position", "velocity")
+    ]
     for rollout in (3, 4, 5, 6, 10, 17):
         for batch in (2, 3):
-            x = torch.randn(batch, net.n_chans, net.left_context + 5 * rollout)
-            anchor = torch.randn(batch, net.n_outputs)
             for recording in (False, True):
                 with torch.set_grad_enabled(recording):
-                    start = counter.calls
-                    net(x, anchor)
-                    position_steps = 2 if mode == "hybrid" else 0
-                    expected = (position_steps + 3) // 4 + (
-                        rollout - position_steps + 3
-                    ) // 4
-                    assert counter.calls - start == expected
+                    for net in nets:
+                        x = torch.randn(
+                            batch, net.n_chans, net.left_context + 5 * rollout
+                        )
+                        anchor = torch.randn(batch, net.n_outputs)
+                        start = counter.calls
+                        net(x, anchor)
+                        cut = 2 if net.parameterization == "hybrid" else 0
+                        expected = (cut + 3) // 4 + (rollout - cut + 3) // 4
+                        assert counter.calls - start == expected
 
 
 def test_unrelated_model_does_not_require_gaudi_extensions(monkeypatch):
