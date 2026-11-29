@@ -5,6 +5,7 @@ from .backend import (
     set_fft_preference,
     use_native_fft,
 )
+from .periodic import periodic_zero_phase_filter
 from .spectral import analytic_signal, plv, rfft_abs, spectrogram, stft_log_power
 from .augment import frequency_shift, ft_surrogate
 from .ops import aggregate_trial_predictions, loader_kwargs, renorm
@@ -24,6 +25,7 @@ __all__ = [
     "get_backend_name",
     "use_native_fft",
     "set_fft_preference",
+    "periodic_zero_phase_filter",
     "rfft_abs",
     "stft_log_power",
     "analytic_signal",

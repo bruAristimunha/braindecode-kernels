@@ -53,6 +53,28 @@ w = renorm(weight, maxnorm=1.0, dim=0)
 dl_kwargs = loader_kwargs()
 ```
 
+### SensingDynamics periodic lowpass
+
+`periodic_zero_phase_filter(x, b, a)` computes the lowpass input accepted by SensingDynamics. It evaluates the numerator `b` and denominator `a` on the CPU in float64, then filters the signal on its device. Each window has periodic boundaries. Preserve the CPU coefficients from the original checkpoint before moving the model to the accelerator.
+
+```python
+import torch
+from braindecode_kernels import periodic_zero_phase_filter
+
+# model is a SensingDynamics instance loaded from its CPU checkpoint.
+state = model.state_dict()
+b = state["lowpass.b_coeffs"]
+a = state["lowpass.a_coeffs"]
+model = model.to("hpu")
+
+def predict(x):
+    return model(x, x_lowpass=periodic_zero_phase_filter(x, b, a))
+
+predict = torch.compile(predict, backend="hpu_backend", dynamic=False)
+```
+
+Pass the new CPU coefficient pair after loading another checkpoint. The filter derives weights for the input length and retains up to four fixed responses across coefficient values, lengths, devices and working dtypes. Trainable coefficients build a differentiable response for each call. The real-valued fallback factors the Fourier transforms of a zero-padded linear convolution into smaller real matrix products and folds the result to the original window. Its cached weights grow linearly with the window length.
+
 ## Library integration (agnostic gate patching)
 
 Backend plugins should not embed library-specific code, so the
