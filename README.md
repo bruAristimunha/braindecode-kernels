@@ -25,6 +25,20 @@ pip install -e ".[test]"
 
 `torch` is intentionally **not** a hard dependency — install the build matched to your accelerator (CUDA, torch_xla, Gaudi SynapseAI, or CPU) first.
 
+## Gaudi VEMG2Pose training
+
+For Braindecode's two-layer float32 VEMG2Pose LSTM on eager Gaudi, call `compile_vemg2pose` before training or compiling the model. It groups up to four decoder steps, including the output projection and pose feedback. Install a version of hpu-ops that includes the recurrent helpers. [hpu-ops recurrent support](https://github.com/bruAristimunha/hpu-ops/pull/147)
+
+```python
+from braindecode_kernels import compile_vemg2pose
+
+model = compile_vemg2pose(model.to("hpu"))
+prediction = model(emg)                 # regression
+prediction = model(emg, initial_pose)   # tracking
+```
+
+The helper updates the supplied model in place and keeps its parameters and state-dict keys. It uses the feature interpolation of the installed Braindecode release. Older encoders with an in-place ReLU receive a contiguous convolution result before that activation. Hooks, feature extraction, autocast and direct calls to `model.forward` or `model.tracking_forward` use Braindecode's call path.
+
 ## Usage
 
 ```python
