@@ -8,6 +8,7 @@ from .backend import (
 from .spectral import analytic_signal, plv, rfft_abs, spectrogram, stft_log_power
 from .augment import frequency_shift, ft_surrogate
 from .ops import aggregate_trial_predictions, loader_kwargs, renorm
+from .spatial import fast_spatial_convs
 from .integrate import (
     BRAINDECODE_GATES,
     GateSpec,
@@ -26,6 +27,7 @@ __all__ = [
     "set_fft_preference",
     "periodic_zero_phase_filter",
     "compile_vemg2pose",
+    "fast_spatial_convs",
     "rfft_abs",
     "stft_log_power",
     "analytic_signal",
