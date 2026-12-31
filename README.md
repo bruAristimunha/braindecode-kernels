@@ -39,6 +39,28 @@ prediction = model(emg, initial_pose)   # tracking
 
 The helper updates the supplied model in place and keeps its parameters and state-dict keys. It uses the feature interpolation of the installed Braindecode release. Older encoders with an in-place ReLU receive a contiguous convolution result before that activation. Hooks, feature extraction, autocast and direct calls to `model.forward` or `model.tracking_forward` use Braindecode's call path.
 
+## Faster spatial convolutions
+
+`fast_spatial_convs` speeds up the first layers of Braindecode's `ShallowFBCSPNet`, `Deep4Net` and `EEGNet` for recordings with many channels, on any backend that can be timed. Whether a rewrite is faster depends on the device, channels, kernel length and batch size, so it is timed on a batch of yours and used only where it wins.
+
+```python
+from braindecode_kernels import fast_spatial_convs
+
+model = fast_spatial_convs(model.to("cuda"), x)  # x: one training batch
+```
+
+Training steps and inference are timed separately, and batches of another shape run as before (call it again with one to measure it too). Outputs, gradients and batch-norm statistics change by rounding only; parameters and state-dict keys do not change. Set the `braindecode_kernels.spatial` logger to `INFO` to see the timings.
+
+Training steps on an Apple laptop (torch 2.15, 1000 samples, batch 16, 128 channels; CPU with 4 threads, which was not idle):
+
+| Model | CPU | Apple GPU |
+|---|---|---|
+| ShallowFBCSPNet | 92 → 12 ms | 349 → 5 ms |
+| Deep4Net | unchanged (the rewrite is slower) | 75 → 3 ms |
+| EEGNet | 192 → 148 ms | 102 → 7 ms |
+
+CUDA and Gaudi are not measured here. The rewrites come from pull requests to Braindecode by [molinzhao27](https://github.com/braindecode/braindecode/pull/2120) (`CombinedConv`) and [manobhisriram](https://github.com/braindecode/braindecode/pull/2017) (`EEGNet`, reusing MSVTNet's spatial-first form, which needs Braindecode 2.1 or newer).
+
 ## Usage
 
 ```python
